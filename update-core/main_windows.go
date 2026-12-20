@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -22,20 +21,10 @@ var kernel = syscall.NewLazyDLL("kernel32.dll")
 var user = syscall.NewLazyDLL("user32.dll")
 
 func wide(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
-func msg(hwnd uintptr, s string, flags uintptr) uintptr {
-	r, _, _ := user.NewProc("MessageBoxW").Call(hwnd, uintptr(unsafe.Pointer(wide(s))), uintptr(unsafe.Pointer(wide(product+" — Update"))), flags|0x10000)
-	return r
-}
 func closeHandle(h uintptr) { kernel.NewProc("CloseHandle").Call(h) }
 func wait(h uintptr, ms uintptr) uintptr {
 	r, _, _ := kernel.NewProc("WaitForSingleObject").Call(h, ms)
 	return r
-}
-func text(english bool, ru, en string) string {
-	if english {
-		return en
-	}
-	return ru
 }
 func regularPath(p string) error {
 	for q := p; ; q = filepath.Dir(q) {
@@ -213,46 +202,34 @@ func fileVersion(path string) (string, error) {
 	return result, nil
 }
 
-// Simple native progress display; the application remains available while bytes arrive.
-func progressDisplay(english bool, total int64) (func(int64), func()) {
-	var count atomic.Int64
-	done := make(chan struct{})
-	finished := make(chan struct{})
-	go func() {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		defer close(finished)
-		title := wide(product + " — " + text(english, "Загрузка обновления", "Downloading update"))
-		class := wide("STATIC")
-		w, _, _ := user.NewProc("CreateWindowExW").Call(0x80, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), 0x10c00001, 0x80000000, 0x80000000, 420, 120, 0, 0, 0, 0)
-		if w != 0 {
-			defer user.NewProc("DestroyWindow").Call(w)
-		}
-		var message [8]uintptr
-		t := time.NewTicker(120 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-t.C:
-				if w != 0 {
-					label := fmt.Sprintf("%s  %d%%  (%d / %d MiB)", text(english, "Загрузка", "Download"), count.Load()*100/total, count.Load()>>20, total>>20)
-					user.NewProc("SetWindowTextW").Call(w, uintptr(unsafe.Pointer(wide(label))))
-					for {
-						n, _, _ := user.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&message[0])), 0, 0, 0, 1)
-						if n == 0 {
-							break
-						}
-						user.NewProc("TranslateMessage").Call(uintptr(unsafe.Pointer(&message[0])))
-						user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&message[0])))
-					}
-				}
-			}
-		}
-	}()
-	return func(n int64) { count.Store(n) }, func() { close(done); <-finished }
+// Update states travel to the existing app window. No updater-owned UI.
+const statusMessage = 0x805d
+const (
+ checking = 1
+ upToDate = 2
+ available = 3
+ downloading = 4
+ ready = 5
+ installing = 6
+ failed = 7
+ recovery = 9
+ busy = 10
+)
+func notify(hwnd uintptr, state uintptr, value uintptr) {
+ user.NewProc("PostMessageW").Call(hwnd,statusMessage,state,value)
 }
+func packVersion(v string) uintptr {
+ n, ok := version(v)
+ if !ok || n[0]>65535 || n[1]>65535 || n[2]>65535 { return 0 }
+ return uintptr(n[0]<<32 | n[1]<<16 | n[2])
+}
+func awaitAction(event, parent uintptr) error {
+ handles := [2]uintptr{parent,event}
+ r,_,_ := kernel.NewProc("WaitForMultipleObjects").Call(2,uintptr(unsafe.Pointer(&handles[0])),0,0xffffffff)
+ if r!=1 { return errors.New("application closed before update confirmation") }
+ return nil
+}
+func actionName(pid uint32) string { return fmt.Sprintf("Local\\SanderStripa.UpdateAction.%s.%d", product,pid) }
 func updateRegistration(root, v string) {
 	reg := filepath.Join(os.Getenv("SystemRoot"), "System32", "reg.exe")
 	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\` + product
@@ -286,6 +263,7 @@ func processPath(h uintptr) (string, error) {
 	}
 	return syscall.UTF16ToString(buf[:n]), nil
 }
+var errBusy = errors.New("application is busy; finish current work and try again")
 func stop(hwnd, h uintptr) error {
 	var allowed uintptr
 	r, _, e := user.NewProc("SendMessageTimeoutW").Call(hwnd, 0x805c, 0, 0, 2, 3000, uintptr(unsafe.Pointer(&allowed)))
@@ -293,14 +271,14 @@ func stop(hwnd, h uintptr) error {
 		return e
 	}
 	if allowed != 1 {
-		return errors.New("application is busy; finish current work and try again")
+		return errBusy
 	}
 	if wait(h, 60000) != 0 {
 		return errors.New("application did not finish safely; no files were replaced")
 	}
 	return nil
 }
-func startOld(exe string) { c := exec.Command(exe); c.Dir = filepath.Dir(exe); _ = c.Start() }
+func startOld(exe string) { c := exec.Command(exe); c.Dir = filepath.Dir(exe); c.Env=append(os.Environ(),"SANDER_UPDATE_FAILED=1"); _ = c.Start() }
 func healthy(exe, token string) error {
 	event, _, e := kernel.NewProc("CreateEventW").Call(0, 1, 0, uintptr(unsafe.Pointer(wide(token))))
 	if event == 0 {
@@ -335,7 +313,7 @@ func healthy(exe, token string) error {
 	<-done
 	return errors.New("updated application did not acknowledge startup")
 }
-func worker(pid uint32, hwnd uintptr, english bool, root string) error {
+func worker(pid uint32, hwnd uintptr, root string) error {
 	h, _, e := kernel.NewProc("OpenProcess").Call(0x101000, 0, uintptr(pid))
 	if h == 0 {
 		return e
@@ -358,9 +336,9 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 		return me
 	}
 	defer closeHandle(mutex)
-	if me == syscall.Errno(183) {
-		return nil
-	}
+	if me == syscall.Errno(183) { return errors.New("another update is running") }
+ event,_,ee := kernel.NewProc("CreateEventW").Call(0,0,0,uintptr(unsafe.Pointer(wide(actionName(pid)))))
+ if event==0 {return ee}; defer closeHandle(event)
 	if e = regularPath(root); e != nil {
 		return e
 	}
@@ -373,11 +351,12 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 			if e = os.RemoveAll(tx); e != nil {
 				return e
 			}
-			return nil
-		}
+		} else {
 		raw, readErr := os.ReadFile(filepath.Join(tx, "journal.json"))
 		if os.IsNotExist(readErr) {
-			return os.RemoveAll(tx)
+			if e=os.RemoveAll(tx); e!=nil{return e}
+			notify(hwnd,failed,0)
+			return nil
 		}
 		if readErr != nil {
 			return readErr
@@ -386,12 +365,10 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 		if e = json.Unmarshal(raw, &j); e != nil {
 			return e
 		}
-		if msg(hwnd, text(english, "Предыдущее обновление не завершено. Восстановить предыдущую версию?", "An update was interrupted. Restore previous version?"), 0x24) != 6 {
-			return nil
-		}
-		if e = stop(hwnd, h); e != nil {
-			return e
-		}
+		notify(hwnd,recovery,0)
+		if e=awaitAction(event,h); e!=nil{return e}
+		notify(hwnd,installing,0)
+		if e = stop(hwnd, h); e != nil { return e }
 		if e = restore(root, tx, j); e != nil {
 			return e
 		}
@@ -400,6 +377,7 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 		}
 		startOld(exe)
 		return nil
+		}
 	} else if !os.IsNotExist(e) {
 		return e
 	}
@@ -411,21 +389,23 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 		return e
 	}
 	if a.Name == "" {
-		msg(hwnd, text(english, "Установлена актуальная версия: ", "You are up to date: ")+current, 0x40)
+		notify(hwnd,upToDate,0)
 		return nil
 	}
-	if msg(hwnd, text(english, "Доступно обновление ", "Update available ")+v+text(english, ". Скачать?", ". Download?"), 0x24) != 6 {
-		return nil
-	}
+	notify(hwnd,available,packVersion(v))
+	if e=awaitAction(event,h); e!=nil{return e}
+	notify(hwnd,downloading,0)
 	work, e := os.MkdirTemp("", "update-download-")
 	if e != nil {
 		return e
 	}
 	defer os.RemoveAll(work)
 	archive := filepath.Join(work, "update.zip")
-	progress, finish := progressDisplay(english, a.Size)
-	e = download(a, archive, progress)
-	finish()
+	last := int64(-1)
+	e = download(a, archive, func(n int64) {
+		pct:=n*100/a.Size
+		if pct!=last {notify(hwnd,downloading,uintptr(pct));last=pct}
+	})
 	if e != nil {
 		return e
 	}
@@ -449,11 +429,13 @@ func worker(pid uint32, hwnd uintptr, english bool, root string) error {
 	if found, e := fileVersion(filepath.Join(stage, product+".exe")); e != nil || found != v {
 		return errors.New("downloaded executable version does not match release")
 	}
-	if msg(hwnd, text(english, "Обновление ", "Update ")+v+text(english, " готово. Перезапустить приложение?", " is ready. Restart the application?"), 0x24) != 6 {
-		return nil
-	}
-	if e = stop(hwnd, h); e != nil {
-		return e
+	notify(hwnd,ready,packVersion(v))
+	for {
+		if e=awaitAction(event,h); e!=nil{return e}
+		notify(hwnd,installing,0)
+		if e=stop(hwnd,h); e==nil {break}
+		if !errors.Is(e,errBusy){return e}
+		notify(hwnd,busy,packVersion(v))
 	}
 	j, e := prepare(root, tx, stage, names, v)
 	if e != nil {
@@ -512,12 +494,11 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	english := os.Args[3] == "en"
 	if len(os.Args) == 6 {
 		if os.Args[4] != "worker" {
 			return errors.New("invalid update mode")
 		}
-		return worker(uint32(pid), uintptr(hwnd), english, os.Args[5])
+		return worker(uint32(pid), uintptr(hwnd), os.Args[5])
 	}
 	self, e := os.Executable()
 	if e != nil {
@@ -551,9 +532,7 @@ func run() error {
 }
 func main() {
 	if e := run(); e != nil {
-		if len(os.Args) < 2 || os.Args[1] != "--verify-package" {
-			msg(0, e.Error(), 0x10)
-		}
+		if len(os.Args)>=4 {if hwnd, err:=strconv.ParseUint(os.Args[2],10,64);err==nil{notify(uintptr(hwnd),failed,0)}}
 		os.Exit(1)
 	}
 }

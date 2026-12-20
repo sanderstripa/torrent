@@ -1,5 +1,6 @@
-# Torrent 1.4.5
+# Torrent 1.4.6
 
-- Added Update Core for in-app GitHub release checks, verified downloads, safe restart and rollback on startup failure.
-- Existing application settings, data, appearance and functionality are retained.
-- Install this version once from the normal Windows installer; subsequent compatible releases can be installed from the existing Update button.
+- Update Core: проверка, загрузка, установка и результат обновления отображаются в существующих настройках без системных диалогов.
+- Поддерживаются светлая и тёмная темы, русский и английский языки.
+- Сохранены проверка пакета, безопасное завершение приложения, откат при сбое и пользовательские настройки.
+- Первый переход с предыдущей версии выполняется её установленным Update Core.

@@ -46,3 +46,10 @@ func TestTransaction(t *testing.T) {
 		t.Fatal("new file not rolled back")
 	}
 }
+
+func TestInlineProtocolVersion(t *testing.T) {
+ if got:=packVersion("2.0.3"); got!=uintptr(2)<<32|3 {t.Fatalf("encoded version: %x",got)}
+ if packVersion("bad")!=0 || packVersion("1.65536.0")!=0 {t.Fatal("invalid version accepted")}
+ product="Screenshot"
+ if actionName(123)!=`Local\SanderStripa.UpdateAction.Screenshot.123` {t.Fatal("action event name mismatch")}
+}
