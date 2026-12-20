@@ -60,7 +60,7 @@ try{
  $metadata | Add-Member -NotePropertyName runtimeIconSHA256 -NotePropertyValue ((Get-FileHash (Join-Path $repo 'assets/icon-preview.png') -Algorithm SHA256).Hash.ToLowerInvariant())
  $metadata | Add-Member -NotePropertyName installerThemeSHA256 -NotePropertyValue ((Get-FileHash (Join-Path $repo 'installer/soulu-theme.css') -Algorithm SHA256).Hash.ToLowerInvariant())
  $metadata | ConvertTo-Json | Set-Content -LiteralPath "$OutFile.build.json" -Encoding utf8
- if($TestUI){& (Join-Path $core 'test-ui.ps1') -OutputDirectory (Join-Path $repo '.tmp/installer-review')}
+ if($TestUI){& (Join-Path $core 'test-ui.ps1') -OutputDirectory (Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($OutFile))) 'installer-review')}
 }finally{
  foreach($target in $backups.Keys){[IO.File]::WriteAllBytes($target,$backups[$target])}
 }

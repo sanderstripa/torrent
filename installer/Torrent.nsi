@@ -140,43 +140,79 @@ FunctionEnd
 Section
  StrCpy $ProgressValue 10
  Call ReportProgress
+ ClearErrors
  SetDetailsPrint none
  SetOutPath "$INSTDIR"
+ IfErrors install_failed
  File /r "..\dist\app\*.*"
+ IfErrors install_failed
  StrCpy $ProgressValue 85
  Call ReportProgress
+ ClearErrors
  WriteUninstaller "$INSTDIR\Uninstall.exe"
+ IfErrors install_failed
  ${If} $StartMenuShortcut != "0"
   CreateDirectory "$SMPROGRAMS\Torrent"
+  IfErrors install_failed
   CreateShortcut "$SMPROGRAMS\Torrent\Torrent.lnk" "$INSTDIR\Torrent.exe"
+  IfErrors install_failed
  ${Else}
-  Delete "$SMPROGRAMS\Torrent\Torrent.lnk"
+  ${If} ${FileExists} "$SMPROGRAMS\Torrent\Torrent.lnk"
+   Delete "$SMPROGRAMS\Torrent\Torrent.lnk"
+   IfErrors install_failed
+  ${EndIf}
   RMDir "$SMPROGRAMS\Torrent"
+  ClearErrors
  ${EndIf}
  ${If} $DesktopShortcut != "0"
   CreateShortcut "$DESKTOP\Torrent.lnk" "$INSTDIR\Torrent.exe"
+  IfErrors install_failed
  ${Else}
-  Delete "$DESKTOP\Torrent.lnk"
+  ${If} ${FileExists} "$DESKTOP\Torrent.lnk"
+   Delete "$DESKTOP\Torrent.lnk"
+   IfErrors install_failed
+  ${EndIf}
  ${EndIf}
  WriteRegStr HKCU "Software\Classes\Torrent.File" "" "Torrent file"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.File\DefaultIcon" "" '"$INSTDIR\Torrent.exe",0'
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.File\shell\open\command" "" '"$INSTDIR\Torrent.exe" "%1"'
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\.torrent\OpenWithProgids" "Torrent.File" ""
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.Magnet" "" "URL:Torrent magnet"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.Magnet" "URL Protocol" ""
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.Magnet\DefaultIcon" "" '"$INSTDIR\Torrent.exe",0'
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Classes\Torrent.Magnet\shell\open\command" "" '"$INSTDIR\Torrent.exe" "%1"'
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Torrent\Capabilities" "ApplicationName" "Torrent"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Torrent\Capabilities\FileAssociations" ".torrent" "Torrent.File"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Torrent\Capabilities\URLAssociations" "magnet" "Torrent.Magnet"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\RegisteredApplications" "Torrent" "Software\Torrent\Capabilities"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Torrent" "DisplayName" "Torrent"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Torrent" "DisplayVersion" "1.4.6"
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Torrent" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ IfErrors install_failed
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Torrent" "DisplayIcon" "$INSTDIR\Torrent.exe"
+ IfErrors install_failed
  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
  StrCpy $ProgressValue 100
  Call ReportProgress
+ Goto install_done
+ install_failed:
+ SetErrorLevel 1
+ Quit
+ install_done:
 SectionEnd
 Section "Uninstall"
  Delete "$DESKTOP\Torrent.lnk"
