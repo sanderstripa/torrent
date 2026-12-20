@@ -369,11 +369,11 @@ static void drawSettings(){auto& c=mainCanvas;settingsBackdrop.draw(c);auto r=se
  c.button(tr(L"Проверить",L"Test"),overlayControl(13),false,settingsHover==13);c.button(tr(L"Сохранить",L"Save"),overlayControl(14),false,settingsHover==14);
  }else if(settingsPage==AboutSettings){
   c.label(tr(L"Версия Torrent",L"Torrent version"),D2D1::RectF(left,99,right-150,135),13);
-  c.label(L"1.4.6",D2D1::RectF(right-150,99,right,135),13,false,0,DWRITE_TEXT_ALIGNMENT_TRAILING);
+  c.label(L"1.4.7",D2D1::RectF(right-150,99,right,135),13,false,0,DWRITE_TEXT_ALIGNMENT_TRAILING);
   separator(149);
   c.label(tr(L"Разработчик",L"Developer"),D2D1::RectF(left,163,right-180,199),13);
   c.label(L"Sander Stripa",D2D1::RectF(right-180,163,right,199),13,false,c.muted(),DWRITE_TEXT_ALIGNMENT_TRAILING);
-  c.line(left,212,right,212,line,1);update_core::draw(c,prefs.english,L"1.4.6",left,223,overlayControl(7),settingsHover==7);
+  c.line(left,212,right,212,line,1);update_core::draw(c,prefs.english,L"1.4.7",left,223,overlayControl(7),settingsHover==7);
  }
  if(settingsPage!=AllSettings&&settingsSaveFailed)c.label(tr(L"Не удалось сохранить настройки",L"Could not save settings"),D2D1::RectF(left,283,right,305),12,false,0xc95050);
  c.label(L"by connect.",overlayControl(8),11,false,settingsHover==8?(c.dark?0xb6b7bd:0x55585d):c.muted(),DWRITE_TEXT_ALIGNMENT_CENTER);
