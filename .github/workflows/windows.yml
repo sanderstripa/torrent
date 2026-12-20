@@ -11,6 +11,14 @@ jobs:
         with:
           go-version: '1.27.0'
           cache: false
+      - name: Build and verify Update Core
+        run: |
+          Push-Location update-core
+          go test ./...
+          if ($LASTEXITCODE) { throw 'Update Core tests failed' }
+          go build -trimpath -ldflags "-H windowsgui -s -w -X main.product=Torrent -X main.repo=torrent -X main.current=1.4.5" -o ../UpdateCore.exe .
+          if ($LASTEXITCODE) { throw 'Update Core build failed' }
+          Pop-Location
       - name: Validate assets
         run: |
           python tools/validate_project.py
@@ -66,11 +74,14 @@ jobs:
         shell: pwsh
         run: |
           cmake --install build --config Release --prefix dist/app
+          Copy-Item UpdateCore.exe dist/app/UpdateCore.exe
           New-Item dist/app/licenses -ItemType Directory -Force
           Get-ChildItem build/vcpkg_installed/x64-windows-static/share -Filter copyright -Recurse | ForEach-Object { Copy-Item $_.FullName ("dist/app/licenses/" + $_.Directory.Name + ".txt") }
           $size = (Get-ChildItem dist/app -File -Recurse | Measure-Object Length -Sum).Sum
           "Installed payload bytes: $size" | Tee-Object -FilePath dist/size.txt
           if ($size -gt 150MB) { throw "Installed payload exceeds 150 MiB budget" }
+      - name: Package Update Core payload
+        run: Compress-Archive -Path dist/app/* -DestinationPath dist/Torrent-1.4.5-Update-x64.zip
       - name: Build installer
         run: |
           choco install nsis --no-progress -y
@@ -127,21 +138,28 @@ jobs:
           }
           if ((Get-ChildItem *.png).Count -ne 3) { throw "Missing dark screenshots" }
           Pop-Location
+      - name: Verify native update payload and application lifecycle
+        run: |
+          $archive = (Resolve-Path 'dist/Torrent-1.4.5-Update-x64.zip').Path
+          $process = Start-Process UpdateCore.exe -ArgumentList @('--verify-package', ('"'+$archive+'"')) -Wait -PassThru
+          if ($process.ExitCode) { throw 'Update payload validation failed' }
+          python update-core/lifecycle.py dist/app/Torrent.exe TorrentMain
+          if ($LASTEXITCODE) { throw 'Application update shutdown/readiness check failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Torrent-Windows-x64
           path: dist/
-      - name: Publish verified 1.4.4 release
+      - name: Publish verified 1.4.5 release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.4.4 *> $null
+          gh release view v1.4.5 *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Refusing to overwrite an existing release' }
-          $files = @('dist/Torrent-1.4.4-Release-x64.exe','dist/Torrent-Windows-x64.zip')
+          $files = @('dist/Torrent-1.4.5-Release-x64.exe','dist/Torrent-Windows-x64.zip','dist/Torrent-1.4.5-Update-x64.zip')
           $sums = foreach ($file in $files) { "$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($file))" }
           $sums | Set-Content -LiteralPath SHA256SUMS.txt -Encoding ascii
-          gh release create v1.4.4 dist/Torrent-1.4.4-Release-x64.exe dist/Torrent-Windows-x64.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title 'Torrent v1.4.4' --notes-file RELEASE_NOTES.md
+          gh release create v1.4.5 dist/Torrent-1.4.5-Release-x64.exe dist/Torrent-Windows-x64.zip dist/Torrent-1.4.5-Update-x64.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title 'Torrent v1.4.5' --notes-file RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'Verified release publication failed' }
