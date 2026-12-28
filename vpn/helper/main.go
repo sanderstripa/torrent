@@ -17,21 +17,6 @@ import (
 
 type object map[string]any
 
-func str(value object, key string) string {
-	text, _ := value[key].(string)
-	return text
-}
-
-func boolean(value object, key string) bool {
-	result, _ := value[key].(bool)
-	return result
-}
-
-func number(value object, key string) int {
-	result, _ := value[key].(float64)
-	return int(result)
-}
-
 var proxyPort = 17891
 var running *exec.Cmd
 var finished chan struct{}
@@ -125,9 +110,6 @@ func connect(link string) error {
 		return err
 	}
 	arguments := []string{"run", "-config", configFile}
-	if engine == "sudoku" {
-		arguments = []string{"-c", configFile}
-	}
 	command := exec.Command(executable, arguments...)
 	hideProcess(command)
 	command.Dir = filepath.Dir(executable)

@@ -4,7 +4,7 @@ $source=Join-Path $PSScriptRoot '../vpn'
 $pins=Get-Content (Join-Path $source 'components-pin.json') -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force $Destination | Out-Null
 $stamps=@{}
-foreach($id in @('xray','sudoku')){
+foreach($id in @('xray')){
  $pin=$pins.$id
  if($pin.url -notmatch ('^https://github.com/'+[regex]::Escape($pin.repository)+'/releases/download/') -or $pin.sha256 -notmatch '^[a-f0-9]{64}$'){throw 'Invalid VPN component pin'}
  $temp=Join-Path $env:RUNNER_TEMP ('torrent-core-'+[guid]::NewGuid().ToString('N'))

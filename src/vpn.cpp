@@ -78,8 +78,8 @@ bool VpnManager::start(Engine& engine,std::wstring const& value) {
  currentState=State::connecting;
  engine.enableVpnProxy(port);
  auto text=utf8(value);
- if(text.empty()||(text.rfind("vless://",0)!=0&&text.rfind("sudoku://",0)!=0)){
-  lastError=L"Нужен ключ vless:// или sudoku://";
+ if(text.empty()||text.rfind("vless://",0)!=0){
+  lastError=L"Нужен ключ vless://";
   currentState=State::blocked;
   return false;
  }

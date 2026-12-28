@@ -116,7 +116,7 @@ static void drawDialog(HWND w,Dialog& d){PAINTSTRUCT ps;BeginPaint(w,&ps);auto& 
  if(d.keyboardFocus&&GetFocus()==w&&(d.focused==11||d.focused==12))c.focus(d.focused==11?D2D1::RectF(width-66,103,width-24,139):settingRect(12,width));
  if(d.saveFailed)c.label(tr(L"Не удалось сохранить настройки",L"Could not save settings"),D2D1::RectF(24,312,width-24,333),12,false,0xc95050);
  if(!d.folderValid)c.label(tr(L"Укажите полный путь к папке",L"Enter an absolute folder path"),D2D1::RectF(24,141,width-24,160),12,false,0xc95050);
- }else {c.label(d.kind==4?tr(L"Вставьте ключ vless:// или sudoku://",L"Paste a vless:// or sudoku:// key"):tr(L"Вставьте ссылку",L"Paste a magnet link"),D2D1::RectF(24,62,width-24,94),visual::ui::help,false,c.muted());c.box(D2D1::RectF(24,102,width-24,138),c.card(),visual::ui::radius,c.lineColor());}
+ }else {c.label(d.kind==4?tr(L"Вставьте ключ vless://",L"Paste a vless:// key"):tr(L"Вставьте ссылку",L"Paste a magnet link"),D2D1::RectF(24,62,width-24,94),visual::ui::help,false,c.muted());c.box(D2D1::RectF(24,102,width-24,138),c.card(),visual::ui::radius,c.lineColor());}
  if((d.kind==0||d.kind==1||d.kind==4)&&GetFocus()==GetDlgItem(w,10))c.focus(d.kind==1?D2D1::RectF(24,103,width-78,139):D2D1::RectF(24,102,width-24,138));
  if(d.kind!=1){if(GetFocus()==w&&(d.focused==1||d.focused==2)){float x=d.focused==1?width-131:width-243;c.focus(D2D1::RectF(x,height-57,x+110,height-15));}
  if(d.kind!=3)c.button(tr(L"Отмена",L"Cancel"),D2D1::RectF(width-240,height-54,width-136,height-18),false,d.hover==2);c.button(d.kind==3?L"OK":tr(L"Применить",L"Apply"),D2D1::RectF(width-128,height-54,width-24,height-18),true,d.hover==1);}
@@ -181,7 +181,6 @@ static visual::Canvas mainCanvas;
 static void paint(HWND);
 static bool settingsOpen=false,settingsClosing=false,settingsSaveFailed=false;
 static int settingsHover=-1,settingsFocus=0;
-static int vpnProtocol=0;
 static std::wstring vpnDraftKey;
 static ULONGLONG settingsStarted=0;
 static float settingsFrom=0,settingsProgress=0;
@@ -208,7 +207,7 @@ static std::wstring settingsHint(int page){
  switch(page){
  case GeneralSettings:return tr(L"Тема, язык и системный трей",L"Theme, language and notification area");
  case DownloadSettings:return tr(L"Папка и добавление торрентов",L"Download folder and adding torrents");
- case VpnSettings:return tr(L"Подключения VLESS и Sudoku",L"VLESS and Sudoku connections");
+ case VpnSettings:return tr(L"Подключения VLESS",L"VLESS connections");
  default:return tr(L"Версия и обновления",L"Version and updates");
  }
 }
@@ -219,7 +218,7 @@ static std::vector<int> settingsControls(){
  switch(settingsPage){
  case GeneralSettings:ids.insert(ids.end(),{1,2,3,4,9});break;
  case DownloadSettings:ids.insert(ids.end(),{5,6});break;
- case VpnSettings:ids.insert(ids.end(),{10,11,12,13,14});break;
+ case VpnSettings:ids.insert(ids.end(),{12,13,14});break;
  case AboutSettings:ids.push_back(7);break;
  }
  ids.push_back(8);
@@ -249,8 +248,7 @@ static D2D1_RECT_F overlayControl(int id){
  case 5:return D2D1::RectF(right-90,99,right,135);
  case 6:return D2D1::RectF(right-240,163,right,199);
  case 9:return D2D1::RectF(right-112,227,right,263);
- case 10:return D2D1::RectF(right-244,100,right-122,134);
- case 11:return D2D1::RectF(right-122,100,right,134);
+ case 10:return D2D1::RectF(right-244,100,right,134);
  case 12:return D2D1::RectF(right-244,163,right,201);
  case 13:return D2D1::RectF(right-244,223,right-128,259);
  case 14:return D2D1::RectF(right-116,223,right,259);
@@ -268,15 +266,14 @@ static int overlayHit(float x,float y){
  return -1;
 }
 static void animateSettings(bool close){settingsClosing=close;settingsFrom=settingsProgress;settingsStarted=GetTickCount64();BOOL motion=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0);if(!motion){settingsProgress=close?0.f:1.f;settingsOpen=!close;}else SetTimer(mainWindow,settingsTimer,16,nullptr);InvalidateRect(mainWindow,nullptr,FALSE);}
-static void openSettings(int page=AllSettings){if(settingsOpen)return;vpnDraftKey=vpn?vpn->key():L"";vpnProtocol=vpnDraftKey.rfind(L"sudoku://",0)==0?1:0;paint(mainWindow);DwmFlush();settingsBackdrop.capture(mainWindow,darkMode());settingsPage=page;settingsOpen=true;settingsFocus=0;settingsHover=-1;settingsProgress=0;animateSettings(false);SetFocus(mainWindow);}
+static void openSettings(int page=AllSettings){if(settingsOpen)return;vpnDraftKey=vpn?vpn->key():L"";paint(mainWindow);DwmFlush();settingsBackdrop.capture(mainWindow,darkMode());settingsPage=page;settingsOpen=true;settingsFocus=0;settingsHover=-1;settingsProgress=0;animateSettings(false);SetFocus(mainWindow);}
 static void recaptureSettings(){bool opened=settingsOpen;settingsOpen=false;paint(mainWindow);DwmFlush();settingsBackdrop.capture(mainWindow,darkMode());settingsOpen=opened;InvalidateRect(mainWindow,nullptr,FALSE);}
 static void activateSetting(int id){if(id==0){animateSettings(true);return;}if(id>=navigationStart){settingsPage=id-navigationStart;settingsFocus=id==navigationStart?0:id;settingsHover=-1;InvalidateRect(mainWindow,nullptr,FALSE);return;}auto before=prefs;if(id>=1&&id<=3)prefs.dark=id==1?2:id==2?0:1;
  if(id==5){auto folder=prefs.folder;if(browse(mainWindow,folder))prefs.folder=folder;}
  if(id==4||id==6){auto r=overlayControl(id);POINT point{int(r.left*mainCanvas.scale),int(r.bottom*mainCanvas.scale)};ClientToScreen(mainWindow,&point);int choice=id==4?visual::menu(mainWindow,point,{{1,L"Русский",prefs.english==0},{2,L"English",prefs.english==1}},darkMode()):visual::menu(mainWindow,point,{{1,tr(L"Начать загрузку",L"Start download"),prefs.action==0},{2,tr(L"Выбрать файлы",L"Choose files"),prefs.action==1}},darkMode());if(choice){if(id==4)prefs.english=choice-1;else prefs.action=choice-1;}}
  if(id==9)prefs.closeToTray=!prefs.closeToTray;
- if(id==10||id==11)vpnProtocol=id-10;
- if(id==12){Dialog keyDialog{4};keyDialog.result=vpnDraftKey;if(dialog(keyDialog)){vpnDraftKey=keyDialog.result;if(vpnDraftKey.rfind(L"sudoku://",0)==0)vpnProtocol=1;if(vpnDraftKey.rfind(L"vless://",0)==0)vpnProtocol=0;}recaptureSettings();return;}
- if(id==13||id==14){bool schemeOk=vpnProtocol==0?vpnDraftKey.rfind(L"vless://",0)==0:vpnDraftKey.rfind(L"sudoku://",0)==0;if(!schemeOk){error(utf8(tr(vpnProtocol==0?L"Для Xray вставьте ключ vless://":L"Для Sudoku вставьте ключ sudoku://",vpnProtocol==0?L"Paste a vless:// key for Xray":L"Paste a sudoku:// key for Sudoku")));recaptureSettings();return;}if(!vpn->saveKey(vpnDraftKey)){error(utf8(tr(L"Не удалось безопасно сохранить ключ VPN",L"Could not securely save the VPN key")));recaptureSettings();return;}if(id==13||prefs.vpnEnabled){prefs.vpnEnabled=true;vpn->start(*engine,vpnDraftKey);}settingsSaveFailed=!savePrefs();recaptureSettings();return;}
+ if(id==12){Dialog keyDialog{4};keyDialog.result=vpnDraftKey;if(dialog(keyDialog)){vpnDraftKey=keyDialog.result;}recaptureSettings();return;}
+ if(id==13||id==14){bool schemeOk=vpnDraftKey.rfind(L"vless://",0)==0;if(!schemeOk){error(utf8(tr(L"Для Xray вставьте ключ vless://",L"Paste a vless:// key for Xray")));recaptureSettings();return;}if(!vpn->saveKey(vpnDraftKey)){error(utf8(tr(L"Не удалось безопасно сохранить ключ VPN",L"Could not securely save the VPN key")));recaptureSettings();return;}if(id==13||prefs.vpnEnabled){prefs.vpnEnabled=true;vpn->start(*engine,vpnDraftKey);}settingsSaveFailed=!savePrefs();recaptureSettings();return;}
  if(id==8){ShellExecuteW(mainWindow,L"open",L"https://connect.sanderstripa.com/?utm_source=chatgpt.com",nullptr,nullptr,SW_SHOWNORMAL);return;}
  if(id==7){update_core::start(mainWindow,prefs.english,L"Torrent");InvalidateRect(mainWindow,nullptr,FALSE);return;}
  settingsSaveFailed=!savePrefs();if(settingsSaveFailed)prefs=before;visual::frame(mainWindow,darkMode(),true);recaptureSettings();}
@@ -362,18 +359,18 @@ static void drawSettings(){auto& c=mainCanvas;settingsBackdrop.draw(c);auto r=se
  }else if(settingsPage==VpnSettings){
   rowLabel(tr(L"Протокол",L"Protocol"),10);
   c.box(D2D1::RectF(right-247,97,right+3,137),field,8,line);
-  for(int id=10;id<=11;++id){auto b=overlayControl(id);bool chosen=vpnProtocol==id-10;if(chosen)c.box(D2D1::RectF(b.left+2,b.top+1,b.right-2,b.bottom-1),surface,6,line);else if(settingsHover==id)c.box(b,c.selected(),6);c.label(id==10?L"Xray · VLESS":L"Sudoku",b,12,false,chosen?c.fg():c.muted(),DWRITE_TEXT_ALIGNMENT_CENTER);}
+  {auto b=overlayControl(10);c.label(L"Xray · VLESS",b,12,false,c.fg(),DWRITE_TEXT_ALIGNMENT_CENTER);}
   separator(149);
   rowLabel(tr(L"Ключ подключения",L"Connection key"),12);
-  auto key=overlayControl(12);c.box(key,field,7,line);std::wstring masked=vpnDraftKey.empty()?tr(L"Нажмите, чтобы вставить ключ",L"Click to paste a key"):(vpnProtocol?L"sudoku://••••••••••••":L"vless://••••••••••••");c.label(masked,D2D1::RectF(key.left+12,key.top,key.right-28,key.bottom),12,false,vpnDraftKey.empty()?c.muted():c.fg());UINT status=vpn&&vpn->state()==VpnManager::State::connected?(c.dark?0x57d6a3:0x087f5b):0xc95050;c.color(status);c.rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(key.right-16,(key.top+key.bottom)/2),4.5f,4.5f),c.ink.Get());
+  auto key=overlayControl(12);c.box(key,field,7,line);std::wstring masked=vpnDraftKey.empty()?tr(L"Нажмите, чтобы вставить ключ",L"Click to paste a key"):(vpnDraftKey.rfind(L"vless://",0)==0?L"vless://••••••••••••":tr(L"Неподдерживаемый ключ",L"Unsupported key"));c.label(masked,D2D1::RectF(key.left+12,key.top,key.right-28,key.bottom),12,false,vpnDraftKey.empty()?c.muted():c.fg());UINT status=vpn&&vpn->state()==VpnManager::State::connected?(c.dark?0x57d6a3:0x087f5b):0xc95050;c.color(status);c.rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(key.right-16,(key.top+key.bottom)/2),4.5f,4.5f),c.ink.Get());
  c.button(tr(L"Проверить",L"Test"),overlayControl(13),false,settingsHover==13);c.button(tr(L"Сохранить",L"Save"),overlayControl(14),false,settingsHover==14);
  }else if(settingsPage==AboutSettings){
   c.label(tr(L"Версия Torrent",L"Torrent version"),D2D1::RectF(left,99,right-150,135),13);
-  c.label(L"1.4.9",D2D1::RectF(right-150,99,right,135),13,false,0,DWRITE_TEXT_ALIGNMENT_TRAILING);
+  c.label(L"1.4.10",D2D1::RectF(right-150,99,right,135),13,false,0,DWRITE_TEXT_ALIGNMENT_TRAILING);
   separator(149);
   c.label(tr(L"Разработчик",L"Developer"),D2D1::RectF(left,163,right-180,199),13);
   c.label(L"Sander Stripa",D2D1::RectF(right-180,163,right,199),13,false,c.muted(),DWRITE_TEXT_ALIGNMENT_TRAILING);
-  c.line(left,212,right,212,line,1);update_core::draw(c,prefs.english,L"1.4.9",left,223,overlayControl(7),settingsHover==7);
+  c.line(left,212,right,212,line,1);update_core::draw(c,prefs.english,L"1.4.10",left,223,overlayControl(7),settingsHover==7);
  }
  if(settingsPage!=AllSettings&&settingsSaveFailed)c.label(tr(L"Не удалось сохранить настройки",L"Could not save settings"),D2D1::RectF(left,283,right,305),12,false,0xc95050);
  c.label(L"by connect.",overlayControl(8),11,false,settingsHover==8?(c.dark?0xb6b7bd:0x55585d):c.muted(),DWRITE_TEXT_ALIGNMENT_CENTER);
