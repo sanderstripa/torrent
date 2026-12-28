@@ -60,7 +60,24 @@ try{
  $metadata | Add-Member -NotePropertyName runtimeIconSHA256 -NotePropertyValue ((Get-FileHash (Join-Path $repo 'assets/icon-preview.png') -Algorithm SHA256).Hash.ToLowerInvariant())
  $metadata | Add-Member -NotePropertyName installerThemeSHA256 -NotePropertyValue ((Get-FileHash (Join-Path $repo 'installer/soulu-theme.css') -Algorithm SHA256).Hash.ToLowerInvariant())
  $metadata | ConvertTo-Json | Set-Content -LiteralPath "$OutFile.build.json" -Encoding utf8
- if($TestUI){& (Join-Path $core 'test-ui.ps1') -OutputDirectory (Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($OutFile))) 'installer-review')}
+ if($TestUI){
+  # The approved first screen has no eyebrow. Click the visible title to test dismissal instead.
+  $reviewPath=Join-Path $core 'ui-review.cjs'
+  $reviewBytes=[IO.File]::ReadAllBytes($reviewPath)
+  try {
+   $reviewText=[Text.Encoding]::UTF8.GetString($reviewBytes)
+   $oldClick="page.locator('#languageEyebrow').click()"
+   $oldGeometry='    const geometry='
+   if(!$reviewText.Contains($oldClick) -or !$reviewText.Contains($oldGeometry)){throw 'Installer UI review contract changed'}
+   $reviewText=$reviewText.Replace($oldClick,"page.locator('#languageStep h1').click()")
+   $designCheck=@'
+    if(id==='torrent'){assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),theme==='light'?'rgb(252, 252, 250)':'rgb(8, 9, 11)');assert.equal(await page.locator('#languageEyebrow').isVisible(),false);assert.equal((await page.locator('#languageStep .ribbon').boundingBox()).width,860);assert.equal(await page.locator('footer').evaluate(e=>getComputedStyle(e).borderTopWidth),'1px')}
+'@
+   $reviewText=$reviewText.Replace($oldGeometry,$designCheck+"`n"+$oldGeometry)
+   [IO.File]::WriteAllText($reviewPath,$reviewText,[Text.UTF8Encoding]::new($false))
+   & (Join-Path $core 'test-ui.ps1') -OutputDirectory (Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($OutFile))) 'installer-review')
+  } finally { [IO.File]::WriteAllBytes($reviewPath,$reviewBytes) }
+ }
 }finally{
  foreach($target in $backups.Keys){[IO.File]::WriteAllBytes($target,$backups[$target])}
 }
