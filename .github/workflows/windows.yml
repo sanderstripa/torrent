@@ -16,7 +16,7 @@ jobs:
           Push-Location update-core
           go test ./...
           if ($LASTEXITCODE) { throw 'Update Core tests failed' }
-          go build -trimpath -ldflags "-H windowsgui -s -w -X main.product=Torrent -X main.repo=torrent -X main.current=1.5.0" -o ../UpdateCore.exe .
+          go build -trimpath -ldflags "-H windowsgui -s -w -X main.product=Torrent -X main.repo=torrent -X main.current=1.5.1" -o ../UpdateCore.exe .
           if ($LASTEXITCODE) { throw 'Update Core build failed' }
           Pop-Location
       - name: Validate assets
@@ -28,7 +28,13 @@ jobs:
           python tools/compile_theme_icons.py --check
       - name: Get dependency manager
         run: |
-          git clone --branch 2025.06.13 --depth 1 https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP/vcpkg"
+          git init "$env:RUNNER_TEMP/vcpkg"
+          git -C "$env:RUNNER_TEMP/vcpkg" remote add origin https://github.com/microsoft/vcpkg.git
+          git -C "$env:RUNNER_TEMP/vcpkg" fetch --depth 1 origin 5b8ceba742fd2e081353562aa736febf128e939e
+          if ($LASTEXITCODE) { throw 'Pinned vcpkg fetch failed' }
+          git -C "$env:RUNNER_TEMP/vcpkg" checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE) { throw 'Pinned vcpkg checkout failed' }
+          if ((git -C "$env:RUNNER_TEMP/vcpkg" rev-parse HEAD) -ne '5b8ceba742fd2e081353562aa736febf128e939e') { throw 'Unexpected vcpkg revision' }
           & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
           New-Item "$env:RUNNER_TEMP/vcpkg-cache" -ItemType Directory -Force
           "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP/vcpkg-cache" >> $env:GITHUB_ENV
@@ -36,7 +42,7 @@ jobs:
         id: dependency-cache
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-20250613-x64-static-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}
+          key: vcpkg-5b8ceba742fd-x64-static-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}
       - name: Prepare and test isolated VPN components
         shell: pwsh
         run: ./scripts/prepare-vpn-components.ps1 -Destination "$PWD/vpn-runtime"
@@ -46,11 +52,11 @@ jobs:
         if: steps.dependency-cache.outputs.cache-hit != 'true'
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-20250613-x64-static-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}
+          key: vcpkg-5b8ceba742fd-x64-static-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test engine
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --verbose
       - name: Test native window
         shell: pwsh
         run: |
@@ -81,7 +87,7 @@ jobs:
           "Installed payload bytes: $size" | Tee-Object -FilePath dist/size.txt
           if ($size -gt 150MB) { throw "Installed payload exceeds 150 MiB budget" }
       - name: Package Update Core payload
-        run: Compress-Archive -Path dist/app/* -DestinationPath dist/Torrent-1.5.0-Update-x64.zip
+        run: Compress-Archive -Path dist/app/* -DestinationPath dist/Torrent-1.5.1-Update-x64.zip
       - name: Build installer
         run: |
           choco install nsis --no-progress -y
@@ -140,7 +146,7 @@ jobs:
           Pop-Location
       - name: Verify native update payload and application lifecycle
         run: |
-          $archive = (Resolve-Path 'dist/Torrent-1.5.0-Update-x64.zip').Path
+          $archive = (Resolve-Path 'dist/Torrent-1.5.1-Update-x64.zip').Path
           $process = Start-Process UpdateCore.exe -ArgumentList @('--verify-package', ('"'+$archive+'"')) -Wait -PassThru
           if ($process.ExitCode) { throw 'Update payload validation failed' }
           python update-core/lifecycle.py dist/app/Torrent.exe TorrentMain
@@ -150,16 +156,16 @@ jobs:
         with:
           name: Torrent-Windows-x64
           path: dist/
-      - name: Publish verified 1.5.0 release
+      - name: Publish verified 1.5.1 release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.5.0 *> $null
+          gh release view v1.5.1 *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Refusing to overwrite an existing release' }
-          $files = @('dist/Torrent-1.5.0-Release-x64.exe','dist/Torrent-Windows-x64.zip','dist/Torrent-1.5.0-Update-x64.zip')
+          $files = @('dist/Torrent-1.5.1-Release-x64.exe','dist/Torrent-Windows-x64.zip','dist/Torrent-1.5.1-Update-x64.zip')
           $sums = foreach ($file in $files) { "$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($file))" }
           $sums | Set-Content -LiteralPath SHA256SUMS.txt -Encoding ascii
-          gh release create v1.5.0 dist/Torrent-1.5.0-Release-x64.exe dist/Torrent-Windows-x64.zip dist/Torrent-1.5.0-Update-x64.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title 'Torrent v1.5.0' --notes-file RELEASE_NOTES.md
+          gh release create v1.5.1 dist/Torrent-1.5.1-Release-x64.exe dist/Torrent-Windows-x64.zip dist/Torrent-1.5.1-Update-x64.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title 'Torrent v1.5.1' --notes-file RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'Verified release publication failed' }

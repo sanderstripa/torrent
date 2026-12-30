@@ -1,1 +1,20 @@
-{"name":"torrent","version-string":"0.1.0","dependencies":["libtorrent"]}
+{
+  "name": "torrent",
+  "version-string": "1.5.1",
+  "dependencies": [
+    {
+      "name": "libtorrent",
+      "default-features": false,
+      "features": [
+        "deprfun"
+      ]
+    }
+  ],
+  "builtin-baseline": "5b8ceba742fd2e081353562aa736febf128e939e",
+  "overrides": [
+    {
+      "name": "libtorrent",
+      "version": "2.1.3#1"
+    }
+  ]
+}

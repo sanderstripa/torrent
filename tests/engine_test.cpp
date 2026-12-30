@@ -5,6 +5,9 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 #include <libtorrent/settings_pack.hpp>
+#include <libtorrent/version.hpp>
+static_assert(LIBTORRENT_VERSION_NUM == 20103, "Torrent requires libtorrent 2.1.3");
+static_assert(TORRENT_USE_RTC == 0, "WebTorrent must remain disabled");
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <algorithm>
@@ -17,6 +20,8 @@ static void require(bool condition,char const* message) {if(!condition) throw st
 int main() {
  auto root=std::filesystem::temp_directory_path()/("Torrent-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
  try {
+  std::cout << "Linked libtorrent: " << lt::version() << '\n';
+  require(std::string(lt::version()).rfind("2.1.3", 0) == 0, "Unexpected linked libtorrent version");
   std::filesystem::create_directories(root/"seed");
   {std::ofstream f(root/"seed"/"sample.bin",std::ios::binary);std::string bytes(65536,'T');f.write(bytes.data(),bytes.size());}
   lt::file_storage files; files.add_file("sample.bin",65536); lt::create_torrent creator(files,16384,lt::create_torrent::v1_only);lt::set_piece_hashes(creator,utf8((root/"seed").wstring()));

@@ -7,7 +7,7 @@
 <p align="center">A lightweight, native BitTorrent client for Windows 11.</p>
 
 <p align="center">
-  <a href="https://github.com/sanderstripa/torrent/releases/tag/v0.3.6">Download v0.3.6</a>
+  <a href="https://github.com/sanderstripa/torrent/releases/tag/v1.5.1">Download v1.5.1</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/sanderstripa/torrent/actions/workflows/windows.yml">Windows builds</a>
   &nbsp;·&nbsp;
@@ -25,13 +25,13 @@ Torrent keeps the interface focused on your downloads: a name, size, status, pro
 
 ## Download
 
-**[Download the Windows installer](https://github.com/sanderstripa/torrent/releases/download/v0.3.6/Torrent-0.3.6-x64.exe)**
+**[Download the Windows installer](https://github.com/sanderstripa/torrent/releases/download/v1.5.1/Torrent-1.5.1-Release-x64.exe)**
 
-Prefer to run the application without installing it? Download [Torrent-Windows-x64.zip](https://github.com/sanderstripa/torrent/releases/download/v0.3.6/Torrent-Windows-x64.zip), extract it and run `app/Torrent.exe`. Keep the included dependency licenses with the application. The ZIP version still stores settings and session data in your Windows user profile.
+Prefer to run the application without installing it? Download [Torrent-Windows-x64.zip](https://github.com/sanderstripa/torrent/releases/download/v1.5.1/Torrent-Windows-x64.zip), extract it and run `app/Torrent.exe`. Keep the included dependency licenses with the application. The ZIP version still stores settings and session data in your Windows user profile.
 
 The installer works for the current user without administrator privileges. It registers `.torrent` and magnet handlers with Windows. Select Torrent in Windows **Default apps** or **Open with** to make it your preferred handler.
 
-Version **0.3.6 is the current release**. The installer and client offer Russian and English. Setup applies the selected language and theme to the installed application.
+Version **1.5.1 is the current release**. The installer and client offer Russian and English. Setup applies the selected language and theme to the installed application.
 
 ## CONNECT UI System
 
@@ -91,7 +91,10 @@ Requirements: Visual Studio 2022 with **Desktop development with C++** and the W
 ```powershell
 git clone https://github.com/sanderstripa/torrent.git
 cd torrent
-git clone --branch 2025.06.13 --depth 1 https://github.com/microsoft/vcpkg.git work/vcpkg
+git init work/vcpkg
+git -C work/vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+git -C work/vcpkg fetch --depth 1 origin 5b8ceba742fd2e081353562aa736febf128e939e
+git -C work/vcpkg checkout --detach FETCH_HEAD
 ./work/vcpkg/bootstrap-vcpkg.bat -disableMetrics
 
 cmake -S . -B build -A x64 `
@@ -116,7 +119,7 @@ makensis /WX /INPUTCHARSET UTF8 Torrent.nsi
 Pop-Location
 cmake -S . -B build
 cmake --build build --config Release --target TorrentSetup --parallel 2
-Copy-Item build/Release/Torrent-0.3.6-x64.exe dist/Torrent-0.3.6-x64.exe
+Copy-Item build/Release/Torrent-1.5.1-x64.exe dist/Torrent-1.5.1-x64.exe
 ```
 
 The installer installs to `%LOCALAPPDATA%\Programs\Torrent`. Its three screens are Install, progress without a destination path, and Done with an optional launch checkbox and one Done button. The native Direct2D setup shell contains an NSIS payload; installation and association registration remain in the NSIS backend. Progress reflects completed installation stages.
@@ -144,6 +147,6 @@ The product icon is included as a [redrawn master PNG](assets/icon-master.png), 
 
 [Open an issue](https://github.com/sanderstripa/torrent/issues) with the application version, your Windows version and steps to reproduce the problem. Do not include private magnet links, downloaded content or personal paths unless they are necessary to reproduce the issue.
 
-Torrent uses [libtorrent](https://www.libtorrent.org/). Dependency license notices are included with the Windows packages.
+Torrent uses [libtorrent 2.1.3](https://github.com/arvidn/libtorrent/releases/tag/v2.1.3), pinned in vcpkg with WebTorrent disabled. Dependency license notices are included with the Windows packages.
 
 The main window remembers its last position across restarts. Position is stored separately in `%LOCALAPPDATA%\Torrent\window-position.txt`; minimized coordinates are ignored and unavailable monitor positions are brought back onto a connected display.
