@@ -100,7 +100,11 @@ func get(c *http.Client, url string) (*http.Response, error) {
 		return nil, e
 	}
 	req.Header.Set("User-Agent", "SanderStripa-UpdateCore/1")
-	req.Header.Set("Accept", "application/vnd.github+json")
+	if req.URL.Hostname() == "api.github.com" {
+		req.Header.Set("Accept", "application/vnd.github+json")
+	} else {
+		req.Header.Set("Accept", "application/octet-stream")
+	}
 	r, e := c.Do(req)
 	if e != nil {
 		return nil, e
@@ -112,7 +116,26 @@ func get(c *http.Client, url string) (*http.Response, error) {
 	return r, nil
 }
 func check(repo, product, current string) (string, asset, error) {
-	r, e := get(client(30*time.Second), "https://api.github.com/repos/sanderstripa/"+repo+"/releases?per_page=30")
+	return checkWithClient(client(30*time.Second), repo, product, current)
+}
+
+// The public GitHub REST API is limited per source IP, including shared VPNs.
+// If REST is unavailable, resolve the stable release via GitHub's web redirect
+// and use that exact tag's published checksum manifest instead.
+func checkWithClient(c *http.Client, repo, product, current string) (string, asset, error) {
+	v, a, apiErr := checkAPI(c, repo, product, current)
+	if apiErr == nil {
+		return v, a, nil
+	}
+	v, a, directErr := checkDirect(c, repo, product, current)
+	if directErr != nil {
+		return "", asset{}, fmt.Errorf("GitHub API: %v; direct release: %w", apiErr, directErr)
+	}
+	return v, a, nil
+}
+
+func checkAPI(c *http.Client, repo, product, current string) (string, asset, error) {
+	r, e := get(c, "https://api.github.com/repos/sanderstripa/"+repo+"/releases?per_page=30")
 	if e != nil {
 		return "", asset{}, e
 	}
@@ -122,6 +145,88 @@ func check(repo, product, current string) (string, asset, error) {
 		return "", asset{}, e
 	}
 	return selectAsset(list, repo, product, current)
+}
+
+func checkDirect(c *http.Client, repo, product, current string) (string, asset, error) {
+	if _, ok := version(current); !ok {
+		return "", asset{}, errors.New("invalid installed version")
+	}
+	base := "https://github.com/sanderstripa/" + repo + "/releases/"
+	redirectClient := *c
+	redirectClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	req, err := http.NewRequest("GET", base+"latest", nil)
+	if err != nil {
+		return "", asset{}, err
+	}
+	req.Header.Set("User-Agent", "SanderStripa-UpdateCore/1")
+	r, err := redirectClient.Do(req)
+	if err != nil {
+		return "", asset{}, err
+	}
+	r.Body.Close()
+	switch r.StatusCode {
+	case 301, 302, 303, 307, 308:
+	default:
+		return "", asset{}, fmt.Errorf("latest release: GitHub HTTP %d", r.StatusCode)
+	}
+	location, err := r.Location()
+	if err != nil || location == nil || !strings.HasPrefix(location.String(), base+"tag/") {
+		return "", asset{}, errors.New("untrusted latest release redirect")
+	}
+	tag := strings.TrimPrefix(location.String(), base+"tag/")
+	if !strings.HasPrefix(tag, "v") {
+		return "", asset{}, errors.New("invalid release tag")
+	}
+	if _, ok := version(tag); !ok {
+		return "", asset{}, errors.New("invalid release tag")
+	}
+	if !newer(tag, current) {
+		return current, asset{}, nil
+	}
+	v := strings.TrimPrefix(tag, "v")
+	name := product + "-" + v + "-Update-x64.zip"
+	downloadBase := base + "download/" + tag + "/"
+	sums, err := get(c, downloadBase+"SHA256SUMS.txt")
+	if err != nil {
+		return "", asset{}, err
+	}
+	defer sums.Body.Close()
+	const maxManifest = 128 << 10
+	raw, err := io.ReadAll(io.LimitReader(sums.Body, maxManifest+1))
+	if err != nil {
+		return "", asset{}, err
+	}
+	if len(raw) > maxManifest {
+		return "", asset{}, errors.New("checksum manifest too large")
+	}
+	digest, err := manifestDigest(string(raw), name)
+	if err != nil {
+		return "", asset{}, err
+	}
+	// The manifest does not declare a size. Enforce the global size limit
+	// and use the actual HTTP Content-Length for progress during download.
+	return v, asset{Name: name, Digest: digest, URL: downloadBase + name}, nil
+}
+
+func manifestDigest(manifest, name string) (string, error) {
+	var digest string
+	for _, line := range strings.Split(manifest, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || strings.TrimPrefix(fields[1], "*") != name {
+			continue
+		}
+		value := "sha256:" + strings.ToLower(fields[0])
+		if digest != "" || !digestRE.MatchString(value) {
+			return "", errors.New("invalid or duplicate update checksum")
+		}
+		digest = value
+	}
+	if digest == "" {
+		return "", errors.New("update checksum missing from release manifest")
+	}
+	return digest, nil
 }
 
 type progressWriter struct {
@@ -136,18 +241,43 @@ func (w *progressWriter) Write(b []byte) (int, error) {
 	}
 	return len(b), nil
 }
-func download(a asset, path string, progress func(int64)) error {
-	r, e := get(client(15*time.Minute), a.URL)
+const maxArchiveSize int64 = 1 << 30
+
+func download(a asset, path string, progress func(int64, int64)) error {
+	return downloadWithClient(client(15*time.Minute), a, path, progress)
+}
+
+func downloadWithClient(c *http.Client, a asset, path string, progress func(int64, int64)) error {
+	if a.Size < 0 || a.Size > maxArchiveSize || !digestRE.MatchString(a.Digest) {
+		return errors.New("invalid update asset metadata")
+	}
+	r, e := get(c, a.URL)
 	if e != nil {
 		return e
 	}
 	defer r.Body.Close()
+	if r.ContentLength > maxArchiveSize || (a.Size > 0 && r.ContentLength >= 0 && a.Size != r.ContentLength) {
+		return errors.New("invalid update download size")
+	}
+	total := a.Size
+	if total == 0 && r.ContentLength > 0 {
+		total = r.ContentLength
+	}
+	limit := maxArchiveSize
+	if total > 0 {
+		limit = total
+	}
 	f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
 		return e
 	}
 	h := sha256.New()
-	n, e := io.Copy(io.MultiWriter(f, h, &progressWriter{callback: progress}), io.LimitReader(r.Body, a.Size+1))
+	writer := &progressWriter{callback: func(n int64) {
+		if progress != nil {
+			progress(n, total)
+		}
+	}}
+	n, e := io.Copy(io.MultiWriter(f, h, writer), io.LimitReader(r.Body, limit+1))
 	ce := f.Close()
 	if e != nil {
 		return e
@@ -155,8 +285,11 @@ func download(a asset, path string, progress func(int64)) error {
 	if ce != nil {
 		return ce
 	}
-	if n != a.Size || "sha256:"+hex.EncodeToString(h.Sum(nil)) != a.Digest {
+	if n <= 0 || n > limit || (total > 0 && n != total) || "sha256:"+hex.EncodeToString(h.Sum(nil)) != a.Digest {
 		return errors.New("update integrity verification failed")
+	}
+	if progress != nil {
+		progress(n, n)
 	}
 	return nil
 }

@@ -2,6 +2,10 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,5 +47,105 @@ func TestPayload(t *testing.T) {
 	f.Close()
 	if _, e := unpack("Screenshot", p, filepath.Join(d, "stage")); e == nil {
 		t.Fatal("unsafe payload")
+	}
+}
+
+type testTransport func(*http.Request) (*http.Response, error)
+
+func (f testTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func response(r *http.Request, code int, body string) *http.Response {
+	return &http.Response{StatusCode: code, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Request: r}
+}
+
+func TestRateLimitedFallback(t *testing.T) {
+	for _, product := range []string{"Screenshot", "Torrent", "Screencast"} {
+		t.Run(product, func(t *testing.T) {
+			repo := strings.ToLower(product)
+			base := "https://github.com/sanderstripa/" + repo + "/releases/"
+			name := product + "-2.0.5-Update-x64.zip"
+			hash := strings.Repeat("a", 64)
+			for _, status := range []int{403, 429} {
+				c := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+					switch r.URL.String() {
+					case "https://api.github.com/repos/sanderstripa/" + repo + "/releases?per_page=30":
+						return response(r, status, "rate limit exceeded"), nil
+					case base + "latest":
+						res := response(r, 302, "")
+						res.Header.Set("Location", base+"tag/v2.0.5")
+						return res, nil
+					case base + "download/v2.0.5/SHA256SUMS.txt":
+						return response(r, 200, hash+"  "+name+"\r\n"), nil
+					default:
+						t.Fatalf("unexpected request: %s", r.URL)
+						return nil, nil
+					}
+				})}
+				v, a, e := checkWithClient(c, repo, product, "2.0.4")
+				if e != nil || v != "2.0.5" || a.Name != name || a.Digest != "sha256:"+hash || a.URL != base+"download/v2.0.5/"+name || a.Size != 0 {
+					t.Fatalf("fallback: %s %+v %v", v, a, e)
+				}
+				v, a, e = checkWithClient(c, repo, product, "2.0.5")
+				if e != nil || v != "2.0.5" || a.Name != "" {
+					t.Fatalf("up-to-date fallback: %s %+v %v", v, a, e)
+				}
+			}
+		})
+	}
+}
+
+func TestUntrustedReleaseRedirect(t *testing.T) {
+	for _, location := range []string{
+		"https://evil.example/releases/tag/v2.0.5",
+		"https://github.com/sanderstripa/other/releases/tag/v2.0.5",
+		"https://github.com/sanderstripa/screenshot/releases/tag/v2.0.5-rc",
+		"https://github.com/sanderstripa/screenshot/releases/tag/v2.0.5?x=y",
+	} {
+		c := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+			res := response(r, 302, "")
+			res.Header.Set("Location", location)
+			return res, nil
+		})}
+		if _, _, e := checkDirect(c, "screenshot", "Screenshot", "2.0.4"); e == nil {
+			t.Fatalf("accepted unsafe redirect: %s", location)
+		}
+	}
+}
+
+func TestManifestDigest(t *testing.T) {
+	name := "Screenshot-2.0.5-Update-x64.zip"
+	hash := strings.Repeat("a", 64)
+	for _, bad := range []string{
+		"", hash + "  other.zip", "invalid  " + name,
+		hash + "  " + name + "\n" + hash + "  " + name,
+	} {
+		if _, e := manifestDigest(bad, name); e == nil {
+			t.Fatalf("accepted unsafe manifest: %q", bad)
+		}
+	}
+	if got, e := manifestDigest(strings.ToUpper(hash)+"  *"+name+"\r\n", name); e != nil || got != "sha256:"+hash {
+		t.Fatal(got, e)
+	}
+}
+
+func TestFallbackDownload(t *testing.T) {
+	const payload = "verified archive contents"
+	for _, size := range []int64{int64(len(payload)), -1} {
+		c := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+			res := response(r, 200, payload)
+			res.ContentLength = size
+			return res, nil
+		})}
+		a := asset{URL: "https://github.com/test.zip", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(payload)))}
+		var n, total int64
+		path := filepath.Join(t.TempDir(), "update.zip")
+		e := downloadWithClient(c, a, path, func(got, expected int64) { n, total = got, expected })
+		if e != nil || n != int64(len(payload)) || total != n {
+			t.Fatalf("download: %v, %d/%d", e, n, total)
+		}
+		a.Digest = "sha256:" + strings.Repeat("a", 64)
+		if e = downloadWithClient(c, a, filepath.Join(t.TempDir(), "tampered.zip"), nil); e == nil {
+			t.Fatal("accepted incorrect checksum")
+		}
 	}
 }

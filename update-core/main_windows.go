@@ -402,9 +402,13 @@ func worker(pid uint32, hwnd uintptr, root string) error {
 	defer os.RemoveAll(work)
 	archive := filepath.Join(work, "update.zip")
 	last := int64(-1)
-	e = download(a, archive, func(n int64) {
-		pct:=n*100/a.Size
-		if pct!=last {notify(hwnd,downloading,uintptr(pct));last=pct}
+	e = download(a, archive, func(n, total int64) {
+		pct := int64(0)
+		if total > 0 {
+			pct = n * 100 / total
+			if pct > 100 { pct = 100 }
+		}
+		if pct != last { notify(hwnd, downloading, uintptr(pct)); last = pct }
 	})
 	if e != nil {
 		return e
