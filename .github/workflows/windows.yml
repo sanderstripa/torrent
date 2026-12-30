@@ -30,7 +30,7 @@ jobs:
         run: |
           git init "$env:RUNNER_TEMP/vcpkg"
           git -C "$env:RUNNER_TEMP/vcpkg" remote add origin https://github.com/microsoft/vcpkg.git
-          git -C "$env:RUNNER_TEMP/vcpkg" fetch --depth 1 origin 5b8ceba742fd2e081353562aa736febf128e939e
+          git -C "$env:RUNNER_TEMP/vcpkg" fetch origin 5b8ceba742fd2e081353562aa736febf128e939e
           if ($LASTEXITCODE) { throw 'Pinned vcpkg fetch failed' }
           git -C "$env:RUNNER_TEMP/vcpkg" checkout --detach FETCH_HEAD
           if ($LASTEXITCODE) { throw 'Pinned vcpkg checkout failed' }

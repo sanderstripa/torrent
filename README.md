@@ -93,7 +93,7 @@ git clone https://github.com/sanderstripa/torrent.git
 cd torrent
 git init work/vcpkg
 git -C work/vcpkg remote add origin https://github.com/microsoft/vcpkg.git
-git -C work/vcpkg fetch --depth 1 origin 5b8ceba742fd2e081353562aa736febf128e939e
+git -C work/vcpkg fetch origin 5b8ceba742fd2e081353562aa736febf128e939e
 git -C work/vcpkg checkout --detach FETCH_HEAD
 ./work/vcpkg/bootstrap-vcpkg.bat -disableMetrics
 
