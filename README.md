@@ -7,7 +7,7 @@
 <p align="center">A lightweight, native BitTorrent client for Windows 11.</p>
 
 <p align="center">
-  <a href="https://github.com/sanderstripa/torrent/releases/tag/v1.5.2">Download v1.5.2</a>
+  <a href="https://github.com/sanderstripa/torrent/releases/tag/v1.5.3">Download v1.5.3</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/sanderstripa/torrent/actions/workflows/windows.yml">Windows builds</a>
   &nbsp;·&nbsp;
@@ -25,13 +25,13 @@ Torrent keeps the interface focused on your downloads: a name, size, status, pro
 
 ## Download
 
-**[Download the Windows installer](https://github.com/sanderstripa/torrent/releases/download/v1.5.2/Torrent-1.5.2-Release-x64.exe)**
+**[Download the Windows installer](https://github.com/sanderstripa/torrent/releases/download/v1.5.3/Torrent-1.5.3-Release-x64.exe)**
 
-Prefer to run the application without installing it? Download [Torrent-Windows-x64.zip](https://github.com/sanderstripa/torrent/releases/download/v1.5.2/Torrent-Windows-x64.zip), extract it and run `app/Torrent.exe`. Keep the included dependency licenses with the application. The ZIP version still stores settings and session data in your Windows user profile.
+Prefer to run the application without installing it? Download [Torrent-Windows-x64.zip](https://github.com/sanderstripa/torrent/releases/download/v1.5.3/Torrent-Windows-x64.zip), extract it and run `app/Torrent.exe`. Keep the included dependency licenses with the application. The ZIP version still stores settings and session data in your Windows user profile.
 
 The installer works for the current user without administrator privileges. It registers `.torrent` and magnet handlers with Windows. Select Torrent in Windows **Default apps** or **Open with** to make it your preferred handler.
 
-Version **1.5.2 is the current release**. The installer and client offer Russian and English. Setup applies the selected language and theme to the installed application.
+Version **1.5.3 is the current release**. The installer and client offer Russian and English. Setup applies the selected language and theme to the installed application.
 
 ## CONNECT UI System
 
@@ -119,7 +119,7 @@ makensis /WX /INPUTCHARSET UTF8 Torrent.nsi
 Pop-Location
 cmake -S . -B build
 cmake --build build --config Release --target TorrentSetup --parallel 2
-Copy-Item build/Release/Torrent-1.5.2-x64.exe dist/Torrent-1.5.2-x64.exe
+Copy-Item build/Release/Torrent-1.5.3-x64.exe dist/Torrent-1.5.3-x64.exe
 ```
 
 The installer installs to `%LOCALAPPDATA%\Programs\Torrent`. Its three screens are Install, progress without a destination path, and Done with an optional launch checkbox and one Done button. The native Direct2D setup shell contains an NSIS payload; installation and association registration remain in the NSIS backend. Progress reflects completed installation stages.

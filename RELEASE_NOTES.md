@@ -1,5 +1,4 @@
-# Torrent 1.5.2
+# Torrent 1.5.3
 
-- Исправлена проверка обновлений при исчерпании лимита GitHub API (HTTP 403/429): резервное получение стабильной версии через GitHub Releases без токенов.
-- Сохранены ручное подтверждение загрузки, проверка SHA-256, ограничения размера архива, проверка версии исполняемого файла и откат при ошибке установки.
-- Остальной функционал и интерфейс приложения не изменены.
+- Shift the installer minimize and close buttons 34 logical pixels to the right, matching Aruni 2.1.8.
+- No other functional or visual changes.

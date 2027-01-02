@@ -95,3 +95,5 @@ html[data-product="torrent"] #languageStep .ribbon {
 html[data-product="torrent"] .shell > header,
 html[data-product="torrent"] .shell > footer { position: relative; z-index: 2; }
 html[data-product="torrent"][data-theme="light"] .shell > footer { border-top-color: #dbdddf; }
+
+.tools { margin-right: -34px; }
